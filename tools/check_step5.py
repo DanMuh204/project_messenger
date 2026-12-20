@@ -3,10 +3,9 @@
 import argparse
 import json
 import sys
-import time
 from datetime import datetime, timezone
 from uuid import uuid4
-from step5_common import ROOT, LABEL, Cluster, run
+from kube import ROOT, Cluster, run
 
 # Positive controls target the same live listeners as negative attempts.
 ALLOWED=[('chat','postgres',5432),('auth','postgres',5432),('outbox','postgres',5432),
@@ -125,7 +124,7 @@ def main():
             raise RuntimeError('Network matrix mismatch; inspect report (refused/DNS failures are inconclusive)')
         if args.application:
             app_output=output.with_name(output.stem+'-app-live.json')
-            run([sys.executable,'tools/check_step4.py','--backend','kubernetes','--output',str(app_output)],timeout=180)
+            run([sys.executable,'tools/smoke_tests.py','--backend','kubernetes','--output',str(app_output)],timeout=180)
             report['application_report']=str(app_output.relative_to(ROOT))
         report['status']='passed'
     except Exception as exc:

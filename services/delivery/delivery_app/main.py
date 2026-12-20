@@ -1,3 +1,4 @@
+from .audit_events import audit_event
 import asyncio
 from contextlib import asynccontextmanager, suppress
 import json
@@ -83,6 +84,7 @@ def create_app():
     async def websocket(ws: WebSocket):
         settings, manager = app.state.settings, app.state.connections
         if ws.headers.get("origin") != settings.origin:
+            audit_event("ws_origin_denied", "failure")
             await ws.close(1008)
             return
         if manager.accepted >= settings.max_connections or not manager.ready:
@@ -103,6 +105,7 @@ def create_app():
                     raise ValueError("Authentication required")
                 user, expires = app.state.verifier.verify(data["access_token"])
             connection = manager.add(ws, user, expires)
+            audit_event("ws_login", "success", actor=user)
             tasks = [
                 asyncio.create_task(coro)
                 for coro in (
@@ -119,8 +122,10 @@ def create_app():
                 if not task.cancelled():
                     task.result()
         except jwt.ExpiredSignatureError:
+            audit_event("ws_expired", "failure")
             await ws.close(4001)
         except (jwt.InvalidTokenError, ValueError, TypeError, KeyError):
+            audit_event("ws_invalid", "failure")
             if connection:
                 await connection.close(1008)
             else:

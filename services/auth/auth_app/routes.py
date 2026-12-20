@@ -46,9 +46,9 @@ def cookie(response, raw, settings, seconds):
     response.headers["Cache-Control"] = "no-store"
 
 
-def tokens(request, user, family):
+def tokens(request, user, family, role="user"):
     return {
-        "access_token": request.app.state.security.access(user, family),
+        "access_token": request.app.state.security.access(user, family, role),
         "token_type": "Bearer",
         "expires_in": request.app.state.settings.access_seconds,
     }
@@ -68,17 +68,29 @@ async def register(data: Credentials, request: Request):
 async def login(data: Credentials, request: Request, response: Response):
     s = request.app.state
     row = await s.storage.find(data.username)
+    if row:
+        request.state.actor = row["user_id"]
     valid = await s.security.check_password(
         row["password_hash"] if row else None, data.password
     )
-    if not row or not valid:
+    if not row or not valid or not row.get("is_active", True):
         raise unauthorized()
+    if row.get("must_change_password"):
+        raise HTTPException(403, "Требуется смена временного пароля")
     raw = new_refresh()
     family = await s.storage.login(
-        row["user_id"], digest(raw), s.settings.refresh_seconds
+        row["user_id"],
+        digest(raw),
+        s.settings.refresh_seconds,
+        expected=row if "role" in row else None,
     )
+    if not family:
+        raise unauthorized()
     cookie(response, raw, s.settings, s.settings.refresh_seconds)
-    return {**tokens(request, row["user_id"], family), "user": public(row)}
+    return {
+        **tokens(request, row["user_id"], family, row.get("role", "user")),
+        "user": public(row),
+    }
 
 
 @router.post("/auth/refresh", dependencies=[Depends(csrf)])
@@ -90,9 +102,9 @@ async def refresh(request: Request, response: Response):
     row = await request.app.state.storage.rotate(digest(raw), digest(new))
     if row is None:
         raise unauthorized()
-    user, family, expires = row
+    user, family, expires, role = row
     cookie(response, new, request.app.state.settings, expires.timestamp() - time.time())
-    return tokens(request, user, family)
+    return tokens(request, user, family, role)
 
 
 @router.post("/auth/logout", status_code=204, dependencies=[Depends(csrf)])
@@ -114,7 +126,10 @@ async def me(request: Request, user=Depends(user_id)):
     rows = await request.app.state.storage.profiles([user])
     if not rows:
         raise unauthorized()
-    return public(rows[0])
+    _, role = request.app.state.security.verify(
+        request.headers["authorization"].split()[1], with_role=True
+    )
+    return dict(public(rows[0]), role=role)
 
 
 @router.get("/users/{username}")

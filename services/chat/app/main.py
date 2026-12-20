@@ -1,3 +1,4 @@
+from .audit_events import audit_event
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -66,6 +67,11 @@ def create_app() -> FastAPI:
 
     @application.exception_handler(AppError)
     async def app_error(request: Request, exc: AppError):
+        if exc.status in (401, 403) or exc.code == "dialog_not_found":
+            audit_event("dialog_unavailable" if exc.code == "dialog_not_found" else "access_denied",
+                        "failure", status=exc.status, actor=getattr(request.state, "actor", None),
+                        action=getattr(request.scope.get("route"), "name", "unknown"),
+                        target=request.path_params.get("dialog_id"))
         headers = {"WWW-Authenticate": "Bearer"} if exc.status == 401 else None
         return JSONResponse(
             {"code": exc.code, "message": exc.message}, status_code=exc.status, headers=headers,

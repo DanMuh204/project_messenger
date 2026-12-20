@@ -56,9 +56,20 @@ class Storage:
                 ids,
             )
 
-    async def login(self, user_id, token_hash, seconds):
+    async def login(self, user_id, token_hash, seconds, expected=None):
         family = uuid4()
-        async with self.pool.acquire(timeout=3) as c:
+        async with self.pool.acquire(timeout=3) as c, c.transaction():
+            if expected is not None:
+                current = await c.fetchrow(
+                    "SELECT * FROM users WHERE user_id=$1 FOR UPDATE", user_id
+                )
+                if (
+                    not current["is_active"]
+                    or current["must_change_password"]
+                    or current["password_hash"] != expected["password_hash"]
+                    or current["role"] != expected["role"]
+                ):
+                    return None
             await c.execute(
                 "INSERT INTO refresh_sessions(token_id,family_id,user_id,token_hash,expires_at) "
                 "VALUES($1,$2,$3,$4,now()+$5 * interval '1 second')",
@@ -74,6 +85,17 @@ class Storage:
         # A family lock serializes rotation/replay/logout, including different generations.
         result = None
         async with self.pool.acquire(timeout=3) as c, c.transaction():
+            account = await c.fetchrow(
+                "SELECT * FROM users WHERE user_id=(SELECT user_id FROM "
+                "refresh_sessions WHERE token_hash=$1) FOR UPDATE",
+                old_hash,
+            )
+            if (
+                not account
+                or not account.get("is_active", True)
+                or account.get("must_change_password")
+            ):
+                return None
             family = await c.fetchval(
                 "SELECT family_id FROM refresh_sessions WHERE token_hash=$1", old_hash
             )
@@ -106,7 +128,12 @@ class Storage:
                     new_hash,
                     row["expires_at"],
                 )
-                result = (row["user_id"], family, row["expires_at"])
+                result = (
+                    row["user_id"],
+                    family,
+                    row["expires_at"],
+                    account.get("role", "user"),
+                )
         # Return after COMMIT, including family revocation on replay.
         return result
 

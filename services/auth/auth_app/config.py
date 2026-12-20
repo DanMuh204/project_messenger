@@ -30,7 +30,7 @@ class Settings:
             raise ValueError("Invalid token lifetime")
         origin = os.getenv("APP_ORIGIN", "http://127.0.0.1:8000").rstrip("/")
         secure = os.getenv("COOKIE_SECURE", "false").lower() == "true"
-        if not secure and origin != "http://127.0.0.1:8000":
+        if not secure and origin not in {"http://127.0.0.1:8000", "http://127.0.0.1:8001"}:
             raise ValueError(
                 "Insecure cookies are restricted to the local development origin"
             )

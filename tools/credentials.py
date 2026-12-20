@@ -1,14 +1,12 @@
 #!/usr/bin/env python3
 """Deploy to dedicated kind-messenger-step5. Never deletes clusters, PVCs or Secrets."""
-import argparse
 import base64
 import hashlib
 import json
 import secrets
-import sys
 from pathlib import Path
-from step5_common import ROOT, Cluster, configmap, documents, run
-from migrate_step4 import migration_sql
+from kube import ROOT, configmap, documents
+from migration_sql import migration_sql
 
 SECRET_NAMES = ('postgres-admin','chat-db','auth-db','broker','auth-private','auth-internal')
 
@@ -95,64 +93,3 @@ def configs(cluster):
     return hashlib.sha256(proxy.encode()).hexdigest()
 
 
-def migrate(cluster):
-    cluster.call('delete','job','migrate-step5','--ignore-not-found=true','--wait=true')
-    cluster.apply(documents('infra/k8s/jobs/migrate.yaml'))
-    cluster.call('wait','--for=condition=complete','job/migrate-step5','--timeout=300s')
-
-
-def main():
-    parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--network-mode',choices=['baseline','enforce'],default='enforce')
-    parser.add_argument('--policies-only',action='store_true')
-    parser.add_argument('--migrate-only',action='store_true')
-    parser.add_argument('--build',action='store_true',help='Build and load application images into the local kind cluster')
-    parser.add_argument('--tag',default='step5')
-    args=parser.parse_args()
-    import re
-    if not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}',args.tag):
-        parser.error('Invalid image tag')
-    if args.policies_only and args.migrate_only:
-        parser.error('Select only one operation')
-    if args.policies_only and args.network_mode != 'enforce':
-        parser.error('--policies-only requires enforce')
-    c=Cluster(); c.verify()
-    c.apply(documents('infra/k8s/base/namespace.yaml'))
-    if args.policies_only:
-        apply_policies(c,'enforce'); print('Network policies applied; run check_step5.py'); return
-    if args.migrate_only:
-        migrate(c); print('Migrations completed'); return
-    apply_policies(c,args.network_mode)
-    if args.network_mode=='baseline':
-        print('BASELINE: pod network is unrestricted until --policies-only; local disposable lab only.')
-    prepare_secrets(c,ROOT/'dev-secrets/step5')
-    proxy_hash=configs(c)
-    if args.build:
-        for name in ('chat','auth','delivery'):
-            image=f'messenger-{name}:{args.tag}'
-            print('Building/loading '+image,flush=True)
-            run(['docker','build','-t',image,str(ROOT/'services'/name)],timeout=1200)
-            run(['kind','load','docker-image','--name','messenger-step5',image],timeout=300)
-    c.apply(documents('infra/k8s/base/services.yaml'))
-    c.apply(documents('infra/k8s/base/infrastructure.yaml'))
-    for resource in ('statefulset/postgres','statefulset/rabbitmq','deployment/redis'):
-        c.call('rollout','status',resource,'--timeout=300s')
-    migrate(c)
-    apps=documents('infra/k8s/base/apps.yaml')
-    for app in apps:
-        pod=app['spec']['template']
-        for container in pod['spec']['containers']:
-            if container['image'].startswith('messenger-'):
-                container['image']=container['image'].replace(':step5',':'+args.tag)
-        if app['metadata']['name']=='proxy':
-            pod['metadata']['annotations']={'messenger/config-hash':proxy_hash}
-    c.apply(apps)
-    for name in ('auth','chat','delivery','outbox','consumer','proxy'):
-        c.call('rollout','status','deployment/'+name,'--timeout=300s')
-    print('Deployed: http://127.0.0.1:8000 ; run network and application checks next.')
-
-
-if __name__=='__main__':
-    try: main()
-    except (RuntimeError, ValueError) as exc:
-        sys.exit(str(exc))

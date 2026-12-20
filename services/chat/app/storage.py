@@ -5,8 +5,8 @@ from uuid import UUID, uuid4
 
 import asyncpg
 
-from .config import DatabaseSettings
-from .errors import dialog_not_found, idempotency_conflict
+from .config import DatabaseSettings, integer
+from .errors import AppError, dialog_not_found, idempotency_conflict
 from .models import HistoryPage, Message, MessageCreate, MessageCreated
 
 MESSAGE_COLUMNS = "message_id, dialog_id, sender_id, seq, text, created_at"
@@ -35,6 +35,7 @@ class Storage:
     def __init__(self, pool: asyncpg.Pool, timeout: float = 3.0):
         self.pool = pool
         self.timeout = timeout
+        self.pending_limit = integer("OUTBOX_MAX_PENDING", 10000, 1000000)
 
     @classmethod
     async def connect(cls, settings: DatabaseSettings):
@@ -123,6 +124,16 @@ class Storage:
                     )
                     if previous is not None:
                         return existing_result(previous, dialog_id, data)
+                    # Serialize new admissions across Chat replicas. READ COMMITTED
+                    # sees prior commits in the statement AFTER taking the lock.
+                    await connection.execute("SELECT pg_advisory_xact_lock(650001)")
+                    full = await connection.fetchval(
+                        "SELECT EXISTS (SELECT 1 FROM outbox_events "
+                        "WHERE published_at IS NULL OFFSET $1 LIMIT 1)",
+                        self.pending_limit - 1,
+                    )
+                    if full:
+                        raise AppError(503, "outbox_full", "Delivery backlog full. Retry later.")
                     seq = await connection.fetchval(
                         "UPDATE dialogs SET last_seq = last_seq + 1 "
                         "WHERE dialog_id = $1 RETURNING last_seq", dialog_id,
@@ -187,20 +198,21 @@ class Storage:
             next_cursor=items[-1].seq if has_more else None,
         )
 
-    async def next_event(self):
+    async def pending_batch(self, size):
         async with self.pool.acquire(timeout=self.timeout) as connection:
-            return await connection.fetchrow(
-                """SELECT id, event_id, payload, attempts FROM outbox_events
-                   WHERE published_at IS NULL AND next_attempt_at <= now()
-                   ORDER BY id LIMIT 1""",
+            return await connection.fetch(
+                """SELECT id, event_id, payload, attempts, next_attempt_at <= now() AS due
+                   FROM outbox_events WHERE published_at IS NULL
+                   ORDER BY id LIMIT $1""", size,
             )
 
-    async def mark_published(self, row_id: int) -> None:
-        async with self.pool.acquire(timeout=self.timeout) as connection:
-            await connection.execute(
-                "UPDATE outbox_events SET published_at = now(), last_error = NULL "
-                "WHERE id = $1 AND published_at IS NULL", row_id,
-            )
+    async def mark_batch(self, ids):
+        if ids:
+            async with self.pool.acquire(timeout=self.timeout) as connection:
+                await connection.execute(
+                    "UPDATE outbox_events SET published_at = now(), last_error = NULL "
+                    "WHERE id = ANY($1::bigint[]) AND published_at IS NULL", ids,
+                )
 
     async def defer_event(self, row_id: int, attempts: int, error_type: str) -> None:
         delay = min(2 ** min(attempts, 4), 10)

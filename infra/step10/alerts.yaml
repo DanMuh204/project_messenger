@@ -1,0 +1,51 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: messenger
+  labels: {release: mon}
+spec:
+  groups:
+    - name: messenger
+      rules:
+        - alert: MessengerTargetUnavailable
+          expr: up{job=~"messenger-.*"} == 0
+          for: 30s
+          labels: {severity: critical}
+        - alert: MessengerMissingInstances
+          expr: (sum(up{job=~"messenger-.*"}) or vector(0)) < 11
+          for: 1m
+          labels: {severity: critical}
+        - alert: MessengerDeploymentUnavailable
+          expr: kube_deployment_status_replicas_unavailable{namespace="messenger"} > 0
+          for: 1m
+          labels: {severity: critical}
+        - alert: ReplicationLag
+          expr: cnpg_pg_replication_lag > 10
+          for: 1m
+          labels: {severity: warning}
+        - alert: NodeBusy
+          expr: avg by(instance) (rate(node_cpu_seconds_total{mode="idle"}[2m])) < 0.15
+          for: 5m
+          labels: {severity: warning}
+        - alert: NodeMemoryLow
+          expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.1
+          for: 5m
+          labels: {severity: warning}
+        - alert: HighServerErrors
+          expr: |
+            sum(rate(haproxy_frontend_http_responses_total{proxy="public",code="5xx"}[2m]))
+            / sum(rate(haproxy_frontend_http_responses_total{proxy="public"}[2m])) > 0.05
+            and sum(increase(haproxy_frontend_http_responses_total{proxy="public"}[2m])) >= 20
+          for: 1m
+          labels: {severity: critical}
+        - alert: OutboxDelay
+          expr: messenger_outbox_pending_events > 1000 or messenger_outbox_circuit_breaker_state == 1
+          for: 1m
+          labels: {severity: warning}
+        - alert: BackpressureActive
+          expr: messenger_outbox_backpressure_active == 1
+          for: 1m
+          labels: {severity: critical}
+        - alert: WafBlocks
+          expr: sum(increase(messenger_waf_blocked_total[1m])) > 20
+          labels: {severity: warning}

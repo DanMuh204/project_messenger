@@ -1,0 +1,142 @@
+{
+  "uid": "messenger-security",
+  "title": "08 · Информационная безопасность мессенджера",
+  "schemaVersion": 39,
+  "refresh": "30s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Входы по результату за 5 минут",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "security-loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (result) (count_over_time({service=\"auth\",event=\"login\"}[5m]))",
+          "datasource": {
+            "type": "loki",
+            "uid": "security-loki"
+          },
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Блокировки WAF по правилам за 5 минут",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "security-loki"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (rule) (count_over_time({event=\"waf_block\"} | json rule=\"rule\" [5m]))",
+          "datasource": {
+            "type": "loki",
+            "uid": "security-loki"
+          },
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Отказы по типу события за 5 минут",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "security-loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (event) (count_over_time({category=\"security\",result=\"failure\"}[5m]))",
+          "datasource": {
+            "type": "loki",
+            "uid": "security-loki"
+          },
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Действия администратора за 5 минут",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "security-loki"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (event) (count_over_time({service=\"auth\",event=~\"admin_.*\"}[5m]))",
+          "datasource": {
+            "type": "loki",
+            "uid": "security-loki"
+          },
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Журнал ИБ · новые события сверху",
+      "type": "logs",
+      "datasource": {
+        "type": "loki",
+        "uid": "security-loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 24,
+        "h": 13
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{category=\"security\"}",
+          "datasource": {
+            "type": "loki",
+            "uid": "security-loki"
+          },
+          "queryType": "range"
+        }
+      ]
+    }
+  ]
+}

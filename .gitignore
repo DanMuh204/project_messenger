@@ -18,3 +18,17 @@ compose.ci.yaml
 # Step 5 local credentials, database dumps and generated evidence
 .step5-backups/
 docs/step5/*-live.json
+.step6-results/
+
+# Runtime state and secret material
+.env.*
+*.pem
+*.key
+*.crt
+*.dump
+*.log
+*.p12
+*.pfx
+credentials.json
+.messenger-step8/
+messenger-backups/

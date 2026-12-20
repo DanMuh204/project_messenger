@@ -1,0 +1,143 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: alloy, namespace: security-logs}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: security-reader, namespace: messenger}
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [pods/log]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: security-reader, namespace: messenger}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: security-reader}
+subjects:
+  - {kind: ServiceAccount, name: alloy, namespace: security-logs}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: loki, namespace: security-logs}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 3Gi}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: loki, namespace: security-logs}
+spec:
+  selector: {app: loki}
+  ports: [{name: http, port: 3100}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: loki, namespace: security-logs}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: loki}}
+  template:
+    metadata: {labels: {app: loki}}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, fsGroup: 10001, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: loki
+          image: grafana/loki:3.6.7
+          args: ["-config.file=/config/loki.yaml"]
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+          resources:
+            requests: {memory: 128Mi, cpu: 50m}
+            limits: {memory: 768Mi, cpu: 600m}
+          readinessProbe: {httpGet: {path: /ready, port: 3100}, periodSeconds: 5}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: config, mountPath: /config}
+            - {name: rules, mountPath: /rules/fake}
+      volumes:
+        - {name: data, persistentVolumeClaim: {claimName: loki}}
+        - {name: config, configMap: {name: loki}}
+        - {name: rules, configMap: {name: security-rules}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: alloy, namespace: security-logs}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: alloy}}
+  template:
+    metadata: {labels: {app: alloy}}
+    spec:
+      serviceAccountName: alloy
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, fsGroup: 10001, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: alloy
+          image: grafana/alloy:v1.14.1
+          args: [run, --storage.path=/data, --server.http.listen-addr=0.0.0.0:12345, --disable-reporting, /config/config.alloy]
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+          resources:
+            requests: {memory: 64Mi, cpu: 30m}
+            limits: {memory: 256Mi, cpu: 300m}
+          readinessProbe: {httpGet: {path: /-/ready, port: 12345}, periodSeconds: 5}
+          volumeMounts:
+            - {name: config, mountPath: /config}
+            - {name: data, mountPath: /data}
+      volumes:
+        - {name: config, configMap: {name: alloy}}
+        - {name: data, emptyDir: {}}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: private, namespace: security-logs}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress: []
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: log-access, namespace: security-logs}
+spec:
+  podSelector: {matchLabels: {app: loki}}
+  policyTypes: [Ingress]
+  ingress:
+    - ports: [{port: 3100}]
+      from:
+        - podSelector: {matchLabels: {app: alloy}}
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: monitoring}}
+          podSelector: {matchLabels: {app.kubernetes.io/name: grafana}}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: security-alerts, namespace: monitoring}
+spec:
+  podSelector: {matchLabels: {app.kubernetes.io/name: alertmanager}}
+  policyTypes: [Ingress]
+  ingress:
+    - ports: [{port: 9093}]
+      from:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: security-logs}}
+          podSelector: {matchLabels: {app: loki}}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: security-loki
+  namespace: monitoring
+  labels: {grafana_datasource: "1"}
+data:
+  security-loki.yaml: |
+    apiVersion: 1
+    datasources:
+      - name: Security Loki
+        uid: security-loki
+        type: loki
+        access: proxy
+        url: http://loki.security-logs.svc:3100
+        editable: false

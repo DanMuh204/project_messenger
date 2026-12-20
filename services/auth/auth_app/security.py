@@ -66,12 +66,13 @@ class Security:
 
         return await anyio.to_thread.run_sync(verify, limiter=self.limiter)
 
-    def access(self, user_id, family_id):
+    def access(self, user_id, family_id, role="user"):
         now = int(time.time())
         return jwt.encode(
             {
                 "sub": str(user_id),
                 "sid": str(family_id),
+                "role": role,
                 "jti": str(uuid4()),
                 "iat": now,
                 "exp": now + self.settings.access_seconds,
@@ -82,7 +83,7 @@ class Security:
             algorithm="RS256",
         )
 
-    def verify(self, token):
+    def verify(self, token, with_role=False):
         try:
             payload = jwt.decode(
                 token,
@@ -92,6 +93,7 @@ class Security:
                 audience=self.settings.audience,
                 options={"require": ["sub", "iat", "exp", "iss", "aud"]},
             )
-            return UUID(payload["sub"])
+            uid = UUID(payload["sub"])
+            return (uid, payload.get("role", "user")) if with_role else uid
         except (jwt.InvalidTokenError, ValueError, TypeError, KeyError):
             raise unauthorized() from None

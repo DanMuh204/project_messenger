@@ -1,0 +1,50 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata: {name: pg6, namespace: messenger}
+spec:
+  instances: 3
+  imageName: ghcr.io/cloudnative-pg/postgresql:17.7-standard-trixie
+  storage: {size: 2Gi}
+  affinity:
+    enablePodAntiAffinity: true
+    podAntiAffinityType: required
+    topologyKey: kubernetes.io/hostname
+  postgresql:
+    synchronous:
+      method: any
+      number: 1
+      dataDurability: required
+      failoverQuorum: true
+    parameters:
+      wal_receiver_timeout: 10s
+      wal_sender_timeout: 10s
+      wal_retrieve_retry_interval: 1s
+      tcp_keepalives_idle: "10"
+      tcp_keepalives_interval: "3"
+      tcp_keepalives_count: "3"
+      shared_buffers: 64MB
+      max_connections: "100"
+  resources:
+    requests: {cpu: 100m, memory: 192Mi}
+    limits: {memory: 640Mi}
+---
+apiVersion: rabbitmq.com/v1beta1
+kind: RabbitmqCluster
+metadata: {name: mq6, namespace: messenger}
+spec:
+  replicas: 3
+  image: rabbitmq:4.2-management
+  persistence: {storage: 1Gi}
+  resources:
+    requests: {cpu: 150m, memory: 384Mi}
+    limits: {cpu: "1", memory: 768Mi}
+  affinity:
+    podAntiAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+      - labelSelector:
+          matchLabels: {app.kubernetes.io/name: mq6}
+        topologyKey: kubernetes.io/hostname
+  rabbitmq:
+    additionalConfig: |
+      cluster_partition_handling = pause_minority
+      disk_free_limit.absolute = 512MB

@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="360" font-family="sans-serif" font-size="14">
+<rect width="100%" height="100%" fill="white"/>
+<text x="35" y="30" font-size="18">Смешанная нагрузка · медианы трёх прогонов</text>
+<text x="530" y="30" fill="#2457ac">1 реплика</text><text x="640" y="30" fill="#ae4609">2 реплики</text>
+<text x="42" y="70">Успешные запросы/с</text>
+<text x="42" y="118">10</text>
+<rect x="82" y="96" width="23.23613410185697" height="14" fill="#2457ac"/><text x="111.23613410185698" y="108">10.09</text>
+<rect x="82" y="115" width="23.24868291531525" height="14" fill="#ae4609"/><text x="111.24868291531524" y="127">10.09</text>
+<text x="42" y="178">25</text>
+<rect x="82" y="156" width="57.782028393901996" height="14" fill="#2457ac"/><text x="145.782028393902" y="168">25.09</text>
+<rect x="82" y="175" width="57.59058642892595" height="14" fill="#ae4609"/><text x="145.59058642892595" y="187">25.00</text>
+<text x="42" y="238">50</text>
+<rect x="82" y="216" width="115.320217644515" height="14" fill="#2457ac"/><text x="203.320217644515" y="228">50.07</text>
+<rect x="82" y="235" width="115.31474953003006" height="14" fill="#ae4609"/><text x="203.31474953003004" y="247">50.06</text>
+<text x="42" y="298">100</text>
+<rect x="82" y="276" width="229.96636421605956" height="14" fill="#2457ac"/><text x="317.96636421605956" y="288">99.84</text>
+<rect x="82" y="295" width="230.00000000000003" height="14" fill="#ae4609"/><text x="318.0" y="307">99.86</text>
+<text x="42" y="345">Слева указана цель, запросов/с</text>
+<text x="432" y="70">Задержка p95, мс</text>
+<text x="432" y="118">10</text>
+<rect x="472" y="96" width="41.562391921519115" height="14" fill="#2457ac"/><text x="519.5623919215191" y="108">11.57</text>
+<rect x="472" y="115" width="39.35697177067069" height="14" fill="#ae4609"/><text x="517.3569717706707" y="127">10.96</text>
+<text x="432" y="178">25</text>
+<rect x="472" y="156" width="44.965650416852384" height="14" fill="#2457ac"/><text x="522.9656504168524" y="168">12.52</text>
+<rect x="472" y="175" width="48.744274546282" height="14" fill="#ae4609"/><text x="526.744274546282" y="187">13.57</text>
+<text x="432" y="238">50</text>
+<rect x="472" y="216" width="61.71687943718759" height="14" fill="#2457ac"/><text x="539.7168794371876" y="228">17.18</text>
+<rect x="472" y="235" width="66.88408876733449" height="14" fill="#ae4609"/><text x="544.8840887673344" y="247">18.62</text>
+<text x="432" y="298">100</text>
+<rect x="472" y="276" width="174.94677681631597" height="14" fill="#2457ac"/><text x="652.946776816316" y="288">48.70</text>
+<rect x="472" y="295" width="230.0" height="14" fill="#ae4609"/><text x="708.0" y="307">64.03</text>
+<text x="432" y="345">Слева указана цель, запросов/с</text>
+</svg>

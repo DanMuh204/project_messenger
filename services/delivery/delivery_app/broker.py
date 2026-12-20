@@ -32,13 +32,15 @@ async def consume(connections):
             exchange = await channel.declare_exchange(
                 "messenger.events", aio_pika.ExchangeType.TOPIC, durable=True
             )
+            quorum = os.getenv("MESSENGER_QUEUE_TYPE") == "quorum"
             queue = await channel.declare_queue(
                 "delivery.websocket",
                 durable=True,
-                arguments={"x-queue-type": "classic"},
+                arguments=({"x-queue-type": "quorum", "x-single-active-consumer": True}
+                           if quorum else {"x-queue-type": "classic"}),
             )
             await queue.bind(exchange, routing_key="message.created")
-            async with queue.iterator(exclusive=True) as iterator:
+            async with queue.iterator(exclusive=not quorum) as iterator:
                 connections.ready = True
                 logging.getLogger("delivery").info("consumer_ready")
                 async for incoming in iterator:

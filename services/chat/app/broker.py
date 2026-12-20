@@ -1,6 +1,7 @@
 """Shared RabbitMQ topology and confirmed publication."""
 
 import asyncio
+import os
 
 import aio_pika
 from pamqp.commands import Basic
@@ -39,9 +40,16 @@ class Broker:
                 )
                 queue = await channel.declare_queue(
                     QUEUE, durable=True, exclusive=False, auto_delete=False,
-                    arguments={"x-queue-type": "classic"},
+                    arguments={"x-queue-type": os.getenv("MESSENGER_QUEUE_TYPE", "classic")},
                 )
                 await queue.bind(exchange, routing_key=ROUTING_KEY)
+                if os.getenv("MESSENGER_QUEUE_TYPE") == "quorum":
+                    # Mandatory confirms alone cannot detect a missing second binding.
+                    ws = await channel.declare_queue(
+                        "delivery.websocket", durable=True,
+                        arguments={"x-queue-type": "quorum", "x-single-active-consumer": True},
+                    )
+                    await ws.bind(exchange, routing_key=ROUTING_KEY)
             return cls(connection, channel, exchange, queue, settings)
         except BaseException:
             await close_resource(connection)

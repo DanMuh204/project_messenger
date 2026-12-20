@@ -1,85 +1,90 @@
-# Messenger — микросервисный мессенджер на Kubernetes
+# Messenger
 
-Учебное веб-приложение: регистрация и вход, личные диалоги, сохранение сообщений,
-WebSocket-доставка и восстановление истории после переподключения.
+Учебный мессенджер на Kubernetes для macOS и Linux. Регистрация, личные диалоги, история, доставка по WebSocket, управление пользователями и лимитом WAF. Управление стендом выполняется из корня проекта через `messenger.py`.
 
-**Компоненты:** Auth, Chat, Delivery, Outbox, Consumer, HAProxy, PostgreSQL,
-Redis и RabbitMQ. Для сетевой сегментации используются Kubernetes NetworkPolicy
-и Calico (запрет по умолчанию, отдельные разрешения для сервисов).
+## Установка на чистом компьютере
 
-Секреты, дампы БД и локальные ключи в репозиторий не включены.
-
-## Развёртывание в локальном Kubernetes
-
-Необходимы Docker Desktop, `kind`, `kubectl` и Python 3.12.
-Кластер создаётся отдельно от других проектов; его имя `messenger-step5`.
+Нужны Git, Python 3.12 с venv, Docker с Linux-контейнерами, kind, kubectl, OpenSSL, Helm 3 и доступ к реестрам образов. На Mac с 16 ГиБ памяти ориентир для Docker Desktop — 10 ГиБ. Освободите порты 8001, 3000, 9090 и 9093. Запускайте от обычного пользователя без sudo. Установка автоматически создаёт .venv и загружает зависимости.
 
 ```bash
-python3 -m pip install -r requirements-step5.txt
-kind create cluster --name messenger-step5 --config infra/step5/kind.yaml
-kubectl --context kind-messenger-step5 create -f https://raw.githubusercontent.com/projectcalico/calico/v3.33.0/manifests/v3_projectcalico_org.yaml
-kubectl --context kind-messenger-step5 create -f https://raw.githubusercontent.com/projectcalico/calico/v3.33.0/manifests/tigera-operator.yaml
-kubectl --context kind-messenger-step5 wait --for=condition=Established crd/installations.operator.tigera.io --timeout=120s
-kubectl --context kind-messenger-step5 apply -f infra/step5/calico.yaml
-kubectl --context kind-messenger-step5 wait --for=condition=Ready node --all --timeout=300s
-python3 tools/deploy_step5.py --build --tag step5
+git clone --branch final_version https://github.com/DanMuh204/project_messenger.git
+cd project_messenger
+python3.12 messenger.py install
 ```
 
-Откройте http://127.0.0.1:8000 и зарегистрируйте двух пользователей
-(можно в обычном и приватном окне браузера).
+Если в Homebrew установлен helm@3 отдельно, предварительно выполните `export PATH="$(brew --prefix helm@3)/bin:$PATH"`.
 
-## Проверка
+Установщик создаёт локальный кластер kind messenger-step6 с четырьмя узлами. Контекст kubectl может измениться. Два кластера PostgreSQL создаются сразу. Данные прежнего messenger-step5 не переносятся. Повторный install после прерывания продолжает установку с последнего записанного этапа. Уже существующий незнакомый кластер установщик не заменяет. Проверяйте состояние частично созданных ресурсов перед повторным запуском.
+
+**Уже работает финальный стенд messenger-step6?** Закройте ранее запущенные вручную туннели. В новом клоне выполните `python3.12 messenger.py status`, затем `python3.12 messenger.py monitoring`. Команды работают с существующими ресурсами и не заменяют запущенные образы. Для проверки чистой установки используйте отдельное окружение Docker и отдельный домашний каталог. Не удаляйте действующий кластер ради проверки.
+
+## Первый вход
+
+1. Сверьте отпечаток локального центра командой `openssl x509 -in ~/.messenger-step8/ca.pem -noout -fingerprint -sha256`. Импортируйте только ca.pem в доверенные центры тестового профиля браузера, после работы удалите доверие.
+2. Получите временный пароль в приватном терминале командой `cat ~/.messenger-step8/initial-password`. В [мессенджере](https://127.0.0.1:8001) выберите смену временного пароля для admin, задайте новый пароль длиной 15–128 символов и войдите. Для проверки переписки используйте разные профили браузера. Адрес 127.0.0.1 важен для проверки Origin.
+3. После проверки входа удалите временный пароль командой `./.venv/bin/python tools/security.py cleanup`. У существующего стенда пароль администратора сохраняется.
+4. Выполните `python3.12 messenger.py check`. Тест создаёт учебные аккаунты и сообщения. Оставьте лимит WAF 100 и выдержите минуту без нагрузки перед проверкой.
+
+## Повседневные команды
+
+| Команда после `python3.12 messenger.py` | Результат |
+|---|---|
+| install | Установка или продолжение установки |
+| stop | Закрытие управляемых туннелей, остановка приёма запросов, ожидание Outbox, проверка копии БД и остановка узлов kind |
+| start | Запуск тех же узлов и восстановление автоматически остановленных сервисов |
+| restart | Последовательные stop и start |
+| status | Pod, синхронизация БД, доступность HTTPS и портов мониторинга |
+| status rabbitmq | Состояние Pod брокера |
+| restart redis | Остановка и запуск выбранного компонента |
+| migrate | Применение миграций обеих баз по порядку с проверкой контрольных сумм |
+| backup | Создание и проверка копии с восстановлением в изолированном PostgreSQL |
+| monitoring | Фоновый запуск туннелей Grafana, Prometheus и Alertmanager |
+| check | Сквозная проверка приложения, метрик и событий ИБ |
+| disabled | Сохранённый список отключений, включая незавершённые |
+| enable --all | Включение отключённых через эту утилиту компонентов |
+| --help | Справка |
+
+## Отключение отдельных компонентов
+
+Используйте по одной паре команд. Дождитесь восстановления готовности после каждой проверки.
 
 ```bash
-kubectl --context kind-messenger-step5 -n messenger get deployments,statefulsets,pods
-kubectl --context kind-messenger-step5 -n messenger get networkpolicy
+python3.12 messenger.py disable rabbitmq
+python3.12 messenger.py enable rabbitmq
+
+python3.12 messenger.py disable rabbitmq --instance 2
+python3.12 messenger.py enable rabbitmq --instance 2
+
+python3.12 messenger.py disable chat --instance 1
+python3.12 messenger.py enable chat --instance 1
+
+python3.12 messenger.py disable pg-chat --role standby
+python3.12 messenger.py enable pg-chat --role standby
 ```
 
-## Остановка и запуск после развёртывания кластера
-Инструкция предназначена для компьютера, на котором уже развёрнут Kubernetes-кластер
-messenger-step5 и установлено приложение. Повторная сборка образов
-и установка Calico не требуются.
+Доступны auth, chat, delivery, outbox, consumer, redis, proxy, pg-auth, pg-chat, rabbitmq, prometheus, alertmanager, grafana, loki и alloy. Proxy включает HAProxy и WAF. Без параметров отключается весь компонент. Для одного компонента допускается одно незавершённое отключение. Для возврата достаточно `enable ИМЯ`. При отключении нескольких зависимых сервисов включайте сначала хранилища и брокер, затем клиентов.
 
-## Остановка
-Остановить микросервисы и Redis:
+- Chat и PostgreSQL используют номера 1 и 2 в порядке сортировки имён Pod. Для Chat задаётся предпочтение удаления выбранного Pod, затем проверяется результат. При восстановлении Deployment создаёт Pod с новым именем.
+- У RabbitMQ номера 1–3 соответствуют mq6-server-0…2. Для одного узла применяется stop_app/start_app. При пересоздании Pod оператор может вернуть экземпляр в работу. Для всего брокера изменяется число реплик ресурса RabbitmqCluster между 3 и 0.
+- Для PostgreSQL можно выбрать primary или standby. Утилита сохраняет конкретное имя и использует механизм fencing CloudNativePG. Отключение primary может сделать запись недоступной до включения. Для всей БД используется гибернация. Отключение реплики снижает резервирование.
+- Перед полной остановкой завершите ручные отключения командой enable --all. При сбое резервирования stop прервётся до выключения узлов. Для возврата после частичной остановки используйте start. Не удаляйте контейнеры kind, PVC и каталог состояния.
+
+## Наблюдение
+
+[Grafana](https://127.0.0.1:3000) · [Prometheus](https://127.0.0.1:9090/targets) · [Alertmanager](http://127.0.0.1:9093)
+
+Пользователь Grafana — admin, пароль независим от мессенджера. Начальный пароль можно посмотреть в приватном терминале.
+
 ```bash
-kubectl --context kind-messenger-step5 -n messenger scale deployment auth chat delivery outbox consumer proxy redis --replicas=0
+kubectl --context kind-messenger-step6 -n monitoring get secret mon-grafana -o jsonpath='{.data.admin-password}' | base64 -d
+echo
 ```
 
-Остановить PostgreSQL и RabbitMQ:
-```bash
-kubectl --context kind-messenger-step5 -n messenger scale statefulset postgres rabbitmq --replicas=0
-```
-Данные в PersistentVolumeClaim (PVC), Kubernetes Secrets и NetworkPolicy сохраняются.
+Prometheus и Alertmanager доступны локально без пароля. Не открывайте туннели на внешние интерфейсы. При перезапуске Pod мониторинга повторите команду monitoring. В Grafana Explore выберите Security Loki и запрос `{category="security"}`. Alloy собирает события Auth, Chat, Delivery и WAF. Внешняя рассылка оповещений отключена.
 
-## Запуск
-Убедиться, что Docker Desktop запущен и кластер существует:
-```bash
-kind get clusters
-```
+## Данные и диагностика
 
-Запустить инфраструктуру:
-```bash
-kubectl --context kind-messenger-step5 -n messenger scale statefulset postgres rabbitmq --replicas=1
-kubectl --context kind-messenger-step5 -n messenger scale deployment redis --replicas=1
-```
-
-Запустить прикладные микросервисы:
-```bash
-kubectl --context kind-messenger-step5 -n messenger scale deployment auth chat delivery outbox consumer proxy --replicas=1
-```
-
-Проверка работоспособности:
-```bash
-kubectl --context kind-messenger-step5 -n messenger get pods
-curl http://127.0.0.1:8000/hello
-```
-
-Все девять основных Pod должны перейти в состояние Running с готовностью 1/1.
-Веб-интерфейс приложения: **http://127.0.0.1:8000**
-
-Для демонстрации сетевых разрешений и запретов доступны
-`tools/check_step5.py` и `tools/check_step4.py`.
-Дополнительные Python-зависимости инструментов проверки устанавливаются
-из `requirements-test.txt`. Матрица сетевых взаимодействий находится
-в `docs/step5/access-matrix.md`.
+- Состояние команд, журнал этапов установки и фоновых процессов находятся в `~/.local/state/messenger-step6/`. Используйте один аккаунт ОС и один Docker-контекст для этого стенда.
+- Архивы БД создаются каждые 30 минут в `~/messenger-backups/messenger-step6/`. Проверка восстановления использует временный контейнер. Копии содержат переписку и хеши паролей. Отдельно храните защищённые копии `dev-secrets/step6/` и `~/.messenger-step8/`.
+- Для диагностики выполните `kubectl --context kind-messenger-step6 get pods -A` и `kubectl --context kind-messenger-step6 -n messenger get events --sort-by=.lastTimestamp`. При сбое загрузки образов проверьте сеть и свободное место.
+- [Архитектура и ограничения](docs/architecture.md) · [Проверки](docs/testing.md) · [Исторические результаты k6](docs/step7/results.md).
