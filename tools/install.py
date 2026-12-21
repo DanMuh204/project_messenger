@@ -103,7 +103,7 @@ def provision(c):
             if d["kind"] == "Deployment"
         ]
     )
-    resources = [*clusters(), documents("infra/step6/clusters.yaml")[1]]
+    resources = [*clusters(), documents("infra/ha/clusters.yaml")[1]]
     until(lambda: c.apply(resources) is None, 120, "operator admission")
     tag = sp.check_output(["git", "rev-parse", "--short=12", "HEAD"], text=True).strip()
     for app in ("chat", "auth", "delivery"):

@@ -23,7 +23,7 @@ class LabContract(TestCase):
         self.assertEqual((port['hostPort'],port['listenAddress']),(8001,'127.0.0.1'))
 
     def test_replication(self):
-        pg,mq=documents('infra/step6/clusters.yaml')
+        pg,mq=documents('infra/ha/clusters.yaml')
         self.assertEqual(pg['spec']['instances'],3)
         self.assertEqual(mq['spec']['replicas'],3)
         self.assertEqual(pg['spec']['postgresql']['synchronous'],

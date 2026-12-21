@@ -10,7 +10,7 @@ from lab import ROOT, Lab, NAME, CTX, CONTROL, PG, MQ, require, until
 from kube import LABEL
 from security import HOME, proxy, rollout
 
-DIR = ROOT / "infra/step10"
+DIR = ROOT / "infra/monitoring"
 NS = "monitoring"
 K = ["kubectl", "--context", CTX, "-n", NS]
 CHART = "oci://ghcr.io/prometheus-community/charts/kube-prometheus-stack"

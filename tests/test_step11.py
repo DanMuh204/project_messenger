@@ -7,7 +7,7 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-DIR = ROOT / "infra/step11"
+DIR = ROOT / "infra/logging"
 
 
 class SecurityLogs(unittest.TestCase):

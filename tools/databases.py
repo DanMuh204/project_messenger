@@ -19,7 +19,7 @@ WRITERS = ("proxy", "chat", "auth", "outbox")
 
 def clusters():
     for domain in DOMAINS:
-        pg = documents("infra/step6/clusters.yaml")[0]
+        pg = documents("infra/ha/clusters.yaml")[0]
         pg["metadata"]["name"] = "pg-" + domain
         pg["spec"]["instances"] = 2
         # With a single standby, prefer availability during replica rebuild.

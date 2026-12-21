@@ -10,7 +10,7 @@ from kube import configmap
 from certificates import HOME, issue, save
 
 ORIGIN = "https://127.0.0.1:8001"
-DIR = ROOT / "infra/step8"
+DIR = ROOT / "infra/acl"
 
 
 def tls():
@@ -18,7 +18,7 @@ def tls():
 
 
 def configuration(dns, mode):
-    cfg = (ROOT / "infra/step7/haproxy.cfg").read_text().replace("__CLUSTER_DNS__", dns)
+    cfg = (ROOT / "infra/lb/haproxy.cfg").read_text().replace("__CLUSTER_DNS__", dns)
     block = "    http-request deny deny_status 403 if { src -f /usr/local/etc/haproxy/blocked-ips.lst }"
     if mode == "forwarded-demo":
         block += """

@@ -8,7 +8,7 @@ import sys
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-DIR = ROOT / "infra/step11"
+DIR = ROOT / "infra/logging"
 NAME = "messenger-step6"
 NS = "security-logs"
 K = ["kubectl", "--context", "kind-" + NAME]

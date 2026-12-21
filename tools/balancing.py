@@ -31,7 +31,7 @@ def manifests(c, tag):
                    spec=dict(clusterIP='None', selector=spec['selector']['matchLabels'],
                              ports=[dict(port=8000,targetPort=8000,name='http')]))
     dns = c.get('service','kube-dns','-n','kube-system')['spec']['clusterIP']
-    cfg = (ROOT/'infra/step7/haproxy.cfg').read_text().replace('__CLUSTER_DNS__',dns)
+    cfg = (ROOT/'infra/lb/haproxy.cfg').read_text().replace('__CLUSTER_DNS__',dns)
     proxy = next(a for a in workloads(tag,hashlib.sha256(cfg.encode()).hexdigest())
                  if a['metadata']['name']=='proxy')
     proxy['spec']['template']['spec']['volumes'][0]['configMap']['name']='haproxy-step7'

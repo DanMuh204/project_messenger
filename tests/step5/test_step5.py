@@ -97,7 +97,7 @@ class Contracts(unittest.TestCase):
             if r['kind']=='StatefulSet':self.assertTrue(r['spec']['volumeClaimTemplates'])
         services=documents('infra/k8s/base/services.yaml')
         self.assertEqual([s['metadata']['name'] for s in services if s['spec'].get('type')=='NodePort'],['proxy'])
-        config=documents('infra/step5/kind.yaml')[0]
+        config=documents('infra/cluster/kind.yaml')[0]
         mapping=config['nodes'][0]['extraPortMappings'][0]
         self.assertEqual(mapping,{'containerPort':30080,'hostPort':8000,'listenAddress':'127.0.0.1','protocol':'TCP'})
         self.assertTrue(config['networking']['disableDefaultCNI'])

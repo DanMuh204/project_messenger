@@ -11,7 +11,7 @@ RABBIT = 'https://github.com/rabbitmq/cluster-operator/releases/download/v2.23.0
 
 
 def config():
-    cfg, = documents('infra/step5/kind.yaml')
+    cfg, = documents('infra/cluster/kind.yaml')
     # Renew leases every 4s. Allow >4 missed renewals before evicting
     # the dead primary endpoint, leaving time for promotion and reconnect.
     cfg['kubeadmConfigPatches'] = [
@@ -48,7 +48,7 @@ def install():
     for url in [CALICO+'v3_projectcalico_org.yaml',CALICO+'tigera-operator.yaml']:
         k('apply','--server-side','-f',url)
     k('wait','--for=condition=Established','crd/installations.operator.tigera.io','--timeout=180s')
-    k('apply','-f',str(ROOT/'infra/step5/calico.yaml'))
+    k('apply','-f',str(ROOT/'infra/cluster/calico.yaml'))
     k('wait','--for=condition=Ready','nodes','--all','--timeout=240s')
     cert = 'https://github.com/cert-manager/cert-manager/releases/download/v1.20.1/cert-manager.yaml'
     for url, ns, dep in [(cert,'cert-manager','cert-manager-webhook'),

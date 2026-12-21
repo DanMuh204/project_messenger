@@ -26,7 +26,7 @@ def cron(tag):
              'securityContext':{'runAsUser':uid,'runAsNonRoot':True,'allowPrivilegeEscalation':False,
                                 'capabilities':{'drop':['ALL']},'seccompProfile':{'type':'RuntimeDefault'}},
              'volumeMounts':[{'name':volume,'mountPath':'/copies'}],
-             'command':['sh','-ec',(ROOT/'infra/step6/backup.sh').read_text()],
+             'command':['sh','-ec',(ROOT/'infra/ha/backup.sh').read_text()],
              'env':[{'name':'PGHOST','value':'pg6-rw'},{'name':'PGUSER','value':'step6_reader'},
                     {'name':'REVISION','value':tag},{'name':'PGCONNECT_TIMEOUT','value':'10'},
                     {'name':'PGPASSWORD','valueFrom':{'secretKeyRef':{'name':'step6-reader','key':'password'}}}]}]}
