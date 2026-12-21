@@ -1,0 +1,24 @@
+groups:
+  - name: messenger-security
+    interval: 30s
+    rules:
+      - alert: MessengerLoginFailures
+        expr: 'sum by (actor) (count_over_time({service="auth",event="login",result="failure"} | json actor="actor", status="status" | status="401" | actor=~".+" [2m])) >= 5'
+        labels: {severity: warning}
+        annotations:
+          summary: 'Пять отказов входа за две минуты для {{ $labels.actor }}'
+      - alert: MessengerWafBurst
+        expr: 'sum by (source_ip) (count_over_time({service="waf",event="waf_block"} | json source_ip="source_ip" [2m])) >= 10'
+        labels: {severity: critical}
+        annotations:
+          summary: 'Серия блокировок WAF для {{ $labels.source_ip }}'
+      - alert: MessengerDialogFailures
+        expr: 'sum by (actor) (count_over_time({service="chat",event="dialog_unavailable"} | json actor="actor" [5m])) >= 3'
+        labels: {severity: warning}
+        annotations:
+          summary: 'Повторные обращения к недоступным диалогам'
+      - alert: MessengerAdminDenied
+        expr: 'sum(count_over_time({service="auth",event=~"admin_.*",result="failure"} | json status="status" | status="403" [2m])) > 0'
+        labels: {severity: warning}
+        annotations:
+          summary: 'Отказ в доступе к административной операции'

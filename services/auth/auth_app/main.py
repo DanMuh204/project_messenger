@@ -1,3 +1,5 @@
+from uuid import UUID
+from .audit_events import audit_event
 from contextlib import asynccontextmanager
 import logging
 import asyncpg
@@ -27,10 +29,33 @@ def create_app():
     app = FastAPI(title="Messenger Auth", version="0.4.0", lifespan=lifespan)
     app.include_router(router)
     app.include_router(internal_router)
+    import os
+
+    if os.getenv("MESSENGER_RBAC") == "1":
+        from .admin import router as admin_router, password_router, read_limit
+
+        app.include_router(admin_router)
+        app.add_api_route("/internal/waf-limit", read_limit, methods=["GET"], include_in_schema=False)
+        app.include_router(password_router)
 
     @app.middleware("http")
     async def no_store(request, call_next):
         response = await call_next(request)
+        route = request.scope.get("route")
+        path = getattr(route, "path", "")
+        code = response.status_code
+        if path.startswith(("/admin/", "/auth/", "/users/")):
+            if code >= 400 or path not in ("/auth/me", "/users/{username}"):
+                event = route.name
+                if path.startswith("/admin/"):
+                    action = request.path_params.get("action")
+                    if event == "update" and action in ("block", "unblock", "logout"):
+                        event = action
+                    event = "admin_" + event
+                target = request.path_params.get("uid")
+                audit_event(event, "failure" if code >= 400 else "success",
+                            status=code, actor=getattr(request.state, "actor", None),
+                            target=target if isinstance(target, UUID) else None)
         response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
         return response

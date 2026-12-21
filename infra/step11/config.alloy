@@ -1,0 +1,49 @@
+discovery.kubernetes "apps" {
+  role = "pod"
+  namespaces {
+    names = ["messenger"]
+  }
+}
+
+discovery.relabel "apps" {
+  targets = discovery.kubernetes.apps.targets
+  rule {
+    source_labels = ["__meta_kubernetes_pod_container_name"]
+    regex = "auth|chat|delivery|waf"
+    action = "keep"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_pod_container_name"]
+    target_label = "service"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_pod_name"]
+    target_label = "pod"
+  }
+}
+
+loki.source.kubernetes "security" {
+  targets = discovery.relabel.apps.output
+  forward_to = [loki.process.security.receiver]
+}
+
+loki.process "security" {
+  stage.json {
+    expressions = { category = "category", event = "event", result = "result" }
+    drop_malformed = true
+  }
+  stage.labels {
+    values = { category = "", event = "", result = "" }
+  }
+  stage.match {
+    selector = "{service=~\".+\",category!=\"security\"}"
+    action = "drop"
+  }
+  forward_to = [loki.write.local.receiver]
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

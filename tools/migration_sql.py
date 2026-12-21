@@ -3,7 +3,6 @@
 
 import hashlib
 from pathlib import Path
-import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -34,32 +33,3 @@ COMMIT;
 """
 
 
-def main():
-    subprocess.run(
-        ["docker", "compose", "up", "-d", "--wait", "postgres"], cwd=ROOT, check=True
-    )
-    for db, role, password_var, files in [
-        (
-            "chat_db",
-            "chat_app",
-            "CHAT_DB_PASSWORD",
-            ["001_chat_core.sql", "002_dialogs.sql"],
-        ),
-        ("auth_db", "auth_app", "AUTH_DB_PASSWORD", ["auth/001_auth.sql"]),
-    ]:
-        for name in files:
-            content = (ROOT / "infra/postgres/migrations" / name).read_text()
-            script = migration_sql(name, content)
-            # The original chat migration is CREATE IF NOT EXISTS and also supports fresh installs.
-            command = f'PGPASSWORD="${password_var}" exec psql -h 127.0.0.1 -U {role} -d {db} -v ON_ERROR_STOP=1'
-            subprocess.run(
-                ["docker", "compose", "exec", "-T", "postgres", "sh", "-c", command],
-                cwd=ROOT,
-                input=script,
-                text=True,
-                check=True,
-            )
-
-
-if __name__ == "__main__":
-    main()

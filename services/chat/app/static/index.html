@@ -4,9 +4,34 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Messenger</title>
   <link rel="stylesheet" href="/static/chat.css">
+  <link rel="stylesheet" href="/static/admin.css">
   <script src="/static/chat.js" type="module"></script>
 </head>
 <body>
+<dialog id="security">
+  <header><h2 id="sec-title">Управление пользователями</h2><button type="button" id="sec-close" class="secondary">Закрыть</button></header>
+  <p id="sec-status" role="status"></p>
+  <form id="sec-form">
+    <label>Имя пользователя<input id="sec-name" required pattern="[a-zA-Z0-9_]{3,32}" autocomplete="username"></label>
+    <label id="sec-old-wrap">Действующий или временный пароль<input type="password" id="sec-old" autocomplete="current-password"></label>
+    <label><span id="sec-caption">Новый пароль</span><input type="password" id="sec-pass" autocomplete="new-password" required minlength="15" maxlength="128" placeholder="Минимум 15 символов"></label>
+    <label id="sec-role-wrap">Роль<select id="sec-role"><option value="user">Пользователь</option><option value="admin">Администратор</option></select></label>
+    <button id="sec-submit">Создать</button>
+  </form>
+  <section id="sec-tools">
+    <details id="waf"><summary>Безопасность · WAF</summary>
+      <form id="waf-form">
+        <label>Запросов за 60 секунд с одного IP (1–10 000)<input id="waf-rate" type="number" min="1" max="10000" required></label>
+        <button id="waf-save" disabled>Сохранить</button>
+      </form>
+      <p>Лимит действует и для администратора. При низком значении придётся ждать освобождения окна.</p>
+      <p id="waf-status" role="status"></p>
+    </details>
+    <p>После отзыва сессий ранее выданный токен действует до 15 минут.</p>
+    <nav><button id="sec-prev">Назад</button><button id="sec-next">Далее</button><button id="sec-audit">Журнал действий</button></nav>
+    <div id="sec-list"></div>
+  </section>
+</dialog>
 <div class="shell">
   <header class="header">
     <div class="brand"><span class="brand-icon" aria-hidden="true">✉</span><div><strong>Messenger</strong><small>Личные сообщения</small></div></div>
@@ -20,11 +45,13 @@
       <label>Имя пользователя<input id="username" autocomplete="username" required minlength="3" maxlength="32" pattern="[A-Za-z0-9_]+" placeholder="danis"></label>
       <label>Пароль<input id="password" type="password" autocomplete="current-password" required minlength="15" maxlength="128" placeholder="Не менее 15 символов"></label>
       <div class="login-footer"><button id="auth-submit" type="submit">Войти</button><button id="auth-toggle" class="secondary" type="button">Создать аккаунт</button></div>
+      <button type="button" class="secondary" id="change-password">Сменить пароль, в том числе временный</button>
       <p id="auth-feedback" class="feedback error" role="alert"></p>
     </form>
     <div id="workspace" class="workspace" hidden>
       <aside class="panel sidebar">
         <div class="account"><strong id="current-user"></strong><button id="logout" class="secondary" type="button">Выйти</button></div>
+        <button type="button" id="admin-open" hidden>Управление пользователями</button>
         <form id="new-dialog-form"><label>Новая переписка<input id="peer-name" autocomplete="off" required placeholder="Имя собеседника"></label><button type="submit">Начать диалог</button></form>
         <p id="dialog-feedback" class="feedback error" role="alert"></p>
         <div class="dialog-heading"><h2>Диалоги</h2><button id="refresh-dialogs" class="secondary" type="button">Обновить</button></div>

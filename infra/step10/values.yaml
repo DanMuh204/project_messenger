@@ -1,0 +1,47 @@
+defaultRules:
+  create: false
+kubeEtcd: {enabled: false}
+kubeScheduler: {enabled: false}
+kubeControllerManager: {enabled: false}
+kubeProxy: {enabled: false}
+grafana:
+  defaultDashboardsEnabled: false
+  persistence: {enabled: true, size: 1Gi}
+  # kind local-path provisions writable directories. Keep ownership across restarts.
+  initChownData: {enabled: false}
+  securityContext:
+    fsGroup: 472
+    runAsUser: 472
+    runAsGroup: 472
+    runAsNonRoot: true
+  resources:
+    limits: {memory: 512Mi}
+  grafana.ini:
+    auth.anonymous: {enabled: false}
+    users: {allow_sign_up: false}
+    analytics: {reporting_enabled: false, check_for_updates: false}
+  sidecar:
+    dashboards:
+      searchNamespace: monitoring
+    datasources:
+      uid: prometheus
+prometheus:
+  prometheusSpec:
+    replicas: 1
+    ruleSelector: {matchLabels: {release: mon}}
+    retention: 3d
+    retentionSize: 3GB
+    scrapeInterval: 15s
+    evaluationInterval: 15s
+    resources:
+      requests: {memory: 256Mi, cpu: 100m}
+      limits: {memory: 1Gi}
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          accessModes: [ReadWriteOnce]
+          resources:
+            requests: {storage: 5Gi}
+alertmanager:
+  alertmanagerSpec:
+    replicas: 1

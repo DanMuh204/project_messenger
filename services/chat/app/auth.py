@@ -41,4 +41,6 @@ async def current_user(
 ) -> UUID:
     if credentials is None or credentials.scheme.lower() != "bearer":
         raise AppError(401, "unauthorized", "A valid Bearer token is required")
-    return request.app.state.verifier.verify(credentials.credentials)
+    actor = request.app.state.verifier.verify(credentials.credentials)
+    request.state.actor = actor
+    return actor

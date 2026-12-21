@@ -8,9 +8,16 @@ const status = text => { $('connection-status').textContent=text; $('connection-
 const fail = (id,error) => { $(id).textContent=error.message || 'Ошибка соединения'; };
 class ApiError extends Error { constructor(message,status) { super(message); this.status=status; } }
 function stopSession() {
+  $("security").close(); $("sec-list").replaceChildren(); $("admin-open").hidden=true;
+  $("waf").open=false;
   epoch++; generation++; clearTimeout(retryTimer); clearTimeout(tokenTimer);
   if (socket) socket.close(); socket=null; token=null; user=null; active=null; refreshTask=null;
   dialogs=new Map(); timelines=new Map(); pending=new Map();
+  $('conversation-title').textContent='Выберите диалог';
+  $('conversation-info').textContent='Сообщения появятся здесь';
+  $('load-older').hidden=true;
+  $('peer-name').value='';
+  for(const key of ['chat-feedback','dialog-feedback','global-feedback','current-user','sec-status','waf-status']) $(key).textContent='';
   $('workspace').hidden=true; $('auth-form').hidden=false;
   $('password').value=''; $('messages').replaceChildren(); $('dialogs').replaceChildren();
   $('message-text').value=''; $('message-text').disabled=true; $('send-button').disabled=true;
@@ -187,6 +194,7 @@ async function connect() {
 }
 async function enter() {
   user=await api('/auth/me');
+  $("admin-open").hidden=user.role!=="admin";
   $('auth-form').hidden=true;$('workspace').hidden=false;$('current-user').textContent=user.username;
   await connect();
 }
@@ -242,7 +250,7 @@ $('send-form').onsubmit=async event=> {
     const m=await api(`/dialogs/${id}/messages`,{method:'POST',body:JSON.stringify(request)});
     if(e!==epoch) return;
     timeline(id).ingest(m);pending.delete(id);saved=true;
-    if(id===active){$('message-text').value='';$('chat-feedback').textContent='Сохранено';render(true);}
+    if(id===active){if($('message-text').value===text)$('message-text').value='';$('chat-feedback').textContent='Сохранено';render(true);}
     await syncDialog(id,m.seq);
   } catch(error){ if(e===epoch)fail('chat-feedback',new Error((saved?'Сообщение сохранено; обновление истории задерживается. ':'Отправка не подтверждена. Повторите с тем же текстом. ')+error.message)); }
   finally {if(e===epoch)$('send-button').disabled=!active;}
@@ -251,3 +259,108 @@ $('message-text').onkeydown=event=> {
   if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();if(!$('send-button').disabled)$('send-form').requestSubmit();}
 };
 (async()=>{try{await refresh();await enter();}catch(error){if(error.status!==401)fail('auth-feedback',error);}})();
+
+let page=0, resetId=null;
+const panel=$('security'), secForm=$('sec-form'), note=$('sec-status');
+panel.onclose=()=>{secForm.reset(); $('sec-list').replaceChildren();};
+$('sec-close').onclick=()=>panel.close();
+function configure(mode,name='',id=null) {
+  resetId=id;
+  const change=mode==='change';
+  secForm.reset();
+  $('sec-name').value=name;
+  $('sec-name').readOnly=!!id;
+  $('sec-old-wrap').hidden=!change;
+  $('sec-old').required=change;
+  $('sec-role-wrap').hidden=change||!!id;
+  $('sec-tools').hidden=change;
+  $('sec-caption').textContent=change?'Новый пароль':'Временный пароль';
+  $('sec-title').textContent=change?'Смена пароля':'Управление пользователями';
+  $('sec-submit').textContent=change?'Сменить пароль':id?'Сбросить пароль':'Создать аккаунт';
+  note.textContent='';
+  if(!panel.open) panel.showModal();
+  panel.scrollTop=0;
+}
+$('change-password').onclick=()=>configure('change',$('username').value);
+const write=(path,data={},method='POST')=>api(path,{method,headers:authHeaders,body:JSON.stringify(data)});
+secForm.onsubmit=async e=>{
+  e.preventDefault();
+  const username=$('sec-name').value, password=$('sec-pass').value;
+  try {
+    if($('sec-tools').hidden) {
+      await raw('/auth/change-password',{method:'POST',headers:authHeaders,
+        body:JSON.stringify({username,password:$('sec-old').value,new_password:password})});
+      panel.close(); $('username').value=username; $('password').value='';
+      $('auth-feedback').textContent='Пароль изменён. Войдите с новым паролем.';
+      return;
+    }
+    if(resetId) await write('/admin/users/'+resetId+'/reset-password',{password});
+    else await write('/admin/users',{username,password,role:$('sec-role').value});
+    configure('create'); note.textContent='Сохранено. При входе требуется сменить временный пароль.';
+    await showUsers();
+  } catch(err){note.textContent=err.message;}
+};
+async function showUsers(){
+  try {
+    const rows=await api('/admin/users?offset='+page);
+    const list=$('sec-list'); list.replaceChildren();
+    $('sec-prev').disabled=!page; $('sec-next').disabled=rows.length<100;
+    for(const row of rows){
+      const line=document.createElement('article'), title=document.createElement('strong');
+      title.textContent=row.username+' · '+row.role+' · '+(row.is_active?'активен':'заблокирован')+' · сессий '+row.sessions;
+      line.append(title);
+      function action(label,op){
+        const b=document.createElement('button'); b.textContent=label;
+        b.onclick=async()=>{
+          if(op==='reset') return configure('reset',row.username,row.user_id);
+          if(!confirm(label+' — '+row.username+'?')) return;
+          try {
+            const role=row.role==='user'?'admin':'user';
+            await write('/admin/users/'+row.user_id+'/'+op,op==='role'?{role}:{},op==='role'?'PATCH':'POST');
+            note.textContent='Выполнено'; await showUsers();
+          }catch(err){note.textContent=err.message;}
+        };
+        line.append(b);
+      }
+      action(row.role==='admin'?'Снять роль Admin':'Сделать Admin','role');
+      action(row.is_active?'Блокировать':'Разблокировать',row.is_active?'block':'unblock');
+      action('Завершить сессии','logout'); action('Сброс пароля','reset');
+      list.append(line);
+    }
+  }catch(err){note.textContent=err.message;}
+}
+$('admin-open').onclick=()=>{page=0;configure('create');showUsers();};
+$('sec-prev').onclick=()=>{page=Math.max(0,page-100);showUsers();};
+$('sec-next').onclick=()=>{page+=100;showUsers();};
+$('sec-audit').onclick=async()=>{
+  try{
+    const rows=await api('/admin/audit');
+    $('sec-list').replaceChildren();
+    for(const r of rows){
+      const line=document.createElement('article');
+      line.textContent=[new Date(r.created_at).toLocaleString(),r.actor,r.action,r.target].join(' · ');
+      $('sec-list').append(line);
+    }
+    $('sec-prev').disabled=false; $('sec-next').disabled=true;
+  }catch(err){note.textContent=err.message;}
+};
+
+$('waf').ontoggle=async()=>{
+  if(!$('waf').open) return;
+  $('waf-save').disabled=true;
+  $('waf-status').textContent='Загрузка…';
+  try {
+    $('waf-rate').value=(await api('/admin/waf')).rate_limit;
+    $('waf-save').disabled=false;
+    $('waf-status').textContent='';
+  } catch(err){$('waf-status').textContent=err.message;}
+};
+$('waf-form').onsubmit=async e=>{
+  e.preventDefault();
+  $('waf-save').disabled=true;
+  try {
+    const data=await write('/admin/waf',{rate_limit:$('waf-rate').valueAsNumber},'PUT');
+    $('waf-status').textContent='Сохранено — '+data.rate_limit+' запросов в минуту. Обновление занимает несколько секунд.';
+  } catch(err){$('waf-status').textContent=err.message;}
+  finally {$('waf-save').disabled=false;}
+};
