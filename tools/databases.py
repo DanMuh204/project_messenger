@@ -22,7 +22,6 @@ def clusters():
         pg = documents("infra/ha/clusters.yaml")[0]
         pg["metadata"]["name"] = "pg-" + domain
         pg["spec"]["instances"] = 2
-        # With a single standby, prefer availability during replica rebuild.
         pg["spec"]["postgresql"]["synchronous"] = dict(
             method="any", number=1, dataDurability="preferred"
         )
